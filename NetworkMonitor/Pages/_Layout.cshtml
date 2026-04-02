@@ -1,0 +1,37 @@
+@using Microsoft.AspNetCore.Components.Web
+@namespace NetworkMonitor.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NetworkMonitor</title>
+    <base href="~/" />
+
+    <!-- Bootstrap 5 dark theme -->
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" />
+
+    <!-- App styles -->
+    <link rel="stylesheet" href="css/app.css" />
+
+    <component type="typeof(HeadOutlet)" render-mode="ServerPrerendered" />
+</head>
+<body>
+    @RenderBody()
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+    <!-- App charts helper -->
+    <script src="js/charts.js"></script>
+
+    <!-- Blazor -->
+    <script src="_framework/blazor.server.js"></script>
+</body>
+</html>

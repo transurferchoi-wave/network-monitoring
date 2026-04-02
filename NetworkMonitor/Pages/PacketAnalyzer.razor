@@ -1,0 +1,230 @@
+@page "/analyzer"
+@using Microsoft.AspNetCore.SignalR.Client
+@using NetworkMonitor.Models
+@using System.Text.Json
+@implements IAsyncDisposable
+
+<PageTitle>Packet Analyzer — NetworkMonitor</PageTitle>
+
+<div class="page-header mb-4">
+    <h1>🔬 Packet Analyzer</h1>
+    <p class="text-muted">Deep-dive into protocol frames, hex dumps, and packet filtering</p>
+</div>
+
+<!-- Filter Controls -->
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Device ID</label>
+                <input class="form-control form-control-sm bg-dark text-light border-secondary"
+                       placeholder="e.g. DEV001"
+                       @bind="FilterDeviceId" @bind:event="oninput" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Packet Type</label>
+                <select class="form-select form-select-sm bg-dark text-light border-secondary"
+                        @bind="FilterType">
+                    <option value="">All Types</option>
+                    @foreach (var t in Enum.GetValues<PacketType>())
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted">Valid Only</label>
+                <div class="form-check form-switch mt-1">
+                    <input class="form-check-input" type="checkbox" @bind="FilterValidOnly" />
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted">Min Size (B)</label>
+                <input class="form-control form-control-sm bg-dark text-light border-secondary"
+                       type="number" @bind="FilterMinSize" />
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-sm btn-outline-secondary w-100" @onclick="ClearFilters">
+                    Reset Filters
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <!-- Packet List -->
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between">
+                <span>Captured Frames</span>
+                <span class="badge bg-secondary">@FilteredCount / @AllPackets.Count</span>
+            </div>
+            <div class="card-body p-0" style="overflow-y:auto;max-height:520px">
+                <table class="table table-dark table-sm table-hover mb-0">
+                    <thead class="sticky-top">
+                        <tr>
+                            <th style="width:90px">Time</th>
+                            <th style="width:80px">Device</th>
+                            <th style="width:90px">Type</th>
+                            <th style="width:55px">Bytes</th>
+                            <th>Seq</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var pkt in GetFilteredPackets())
+                        {
+                            <tr class="@(SelectedPacket?.Id == pkt.Id ? "table-active" : "")"
+                                @onclick="() => SelectPacket(pkt)"
+                                style="cursor:pointer">
+                                <td class="small text-muted">@pkt.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</td>
+                                <td class="small"><code class="text-info">@pkt.DeviceId</code></td>
+                                <td><span class="@pkt.TypeBadge" style="font-size:0.7rem">@pkt.Type</span></td>
+                                <td class="small">@pkt.SizeBytes</td>
+                                <td class="small text-muted">#@pkt.SequenceNumber</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detail Panel -->
+    <div class="col-lg-6">
+        @if (SelectedPacket is not null)
+        {
+            <div class="card h-100">
+                <div class="card-header">
+                    Frame Detail — Seq #@SelectedPacket.SequenceNumber
+                </div>
+                <div class="card-body" style="overflow-y:auto;max-height:520px">
+
+                    <h6 class="text-muted border-bottom pb-1 mb-2">Protocol Header</h6>
+                    <table class="table table-dark table-sm mb-3">
+                        <tbody>
+                            <tr><td class="text-muted" style="width:110px">Magic</td><td><code>0x4E 0x4D (NM)</code></td></tr>
+                            <tr><td class="text-muted">Type</td><td><span class="@SelectedPacket.TypeBadge">@SelectedPacket.Type</span></td></tr>
+                            <tr><td class="text-muted">Device ID</td><td><code>@SelectedPacket.DeviceId</code></td></tr>
+                            <tr><td class="text-muted">Sequence</td><td><code>#@SelectedPacket.SequenceNumber</code></td></tr>
+                            <tr><td class="text-muted">Total Size</td><td>@SelectedPacket.SizeBytes bytes</td></tr>
+                            <tr><td class="text-muted">Checksum</td><td>@(SelectedPacket.IsValid ? "PASS" : "FAIL")</td></tr>
+                            <tr><td class="text-muted">Source</td><td>@SelectedPacket.SourceIp:@SelectedPacket.SourcePort</td></tr>
+                            <tr><td class="text-muted">Protocol</td><td>@SelectedPacket.Protocol</td></tr>
+                        </tbody>
+                    </table>
+
+                    @if (!string.IsNullOrEmpty(SelectedPacket.HexDump))
+                    {
+                        <h6 class="text-muted border-bottom pb-1 mb-2">Hex Dump (first 32 bytes)</h6>
+                        <pre class="hex-dump">@SelectedPacket.HexDump</pre>
+                    }
+
+                    @if (!string.IsNullOrEmpty(SelectedPacket.PayloadJson))
+                    {
+                        <h6 class="text-muted border-bottom pb-1 mb-2 mt-3">Payload (JSON)</h6>
+                        <pre class="payload-json">@FormatJson(SelectedPacket.PayloadJson)</pre>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="card h-100 d-flex align-items-center justify-content-center text-muted">
+                <div class="text-center p-4">
+                    <div style="font-size:3rem">🔬</div>
+                    <p>Click a packet to inspect its protocol frame</p>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = null!;
+
+    private HubConnection? _hub;
+    private List<NetworkPacket> AllPackets { get; set; } = new();
+    private NetworkPacket? SelectedPacket { get; set; }
+
+    private string FilterDeviceId { get; set; } = "";
+    private string FilterType { get; set; } = "";
+    private bool FilterValidOnly { get; set; } = false;
+    private int FilterMinSize { get; set; } = 0;
+
+    private int FilteredCount => GetFilteredPackets().Count();
+
+    private IEnumerable<NetworkPacket> GetFilteredPackets()
+    {
+        var query = AllPackets.AsEnumerable();
+
+        if (!string.IsNullOrEmpty(FilterDeviceId))
+            query = query.Where(p => p.DeviceId.Contains(FilterDeviceId, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(FilterType) && Enum.TryParse<PacketType>(FilterType, out var pt))
+            query = query.Where(p => p.Type == pt);
+
+        if (FilterValidOnly)
+            query = query.Where(p => p.IsValid);
+
+        if (FilterMinSize > 0)
+            query = query.Where(p => p.SizeBytes >= FilterMinSize);
+
+        return query.TakeLast(200).Reverse();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hub = new HubConnectionBuilder()
+            .WithUrl(Nav.ToAbsoluteUri("/hubs/network"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hub.On<NetworkPacket>("PacketReceived", async packet =>
+        {
+            AllPackets.Add(packet);
+            if (AllPackets.Count > 1000) AllPackets.RemoveAt(0);
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hub.On<object>("InitialState", async state =>
+        {
+            var json = JsonSerializer.Serialize(state);
+            var doc  = JsonDocument.Parse(json).RootElement;
+            if (doc.TryGetProperty("packets", out var pkts))
+                AllPackets = JsonSerializer.Deserialize<List<NetworkPacket>>(pkts.GetRawText()) ?? new();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        await _hub.StartAsync();
+    }
+
+    private void SelectPacket(NetworkPacket pkt) => SelectedPacket = pkt;
+
+    private void ClearFilters()
+    {
+        FilterDeviceId = "";
+        FilterType = "";
+        FilterValidOnly = false;
+        FilterMinSize = 0;
+    }
+
+    private static string FormatJson(string raw)
+    {
+        try
+        {
+            var doc = JsonDocument.Parse(raw);
+            return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch
+        {
+            return raw;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hub is not null)
+            await _hub.DisposeAsync();
+    }
+}

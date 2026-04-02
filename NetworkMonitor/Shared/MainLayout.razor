@@ -1,0 +1,20 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <nav class="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-icon">📡</span>
+            <span class="brand-text">NetMonitor</span>
+        </div>
+        <NavMenu />
+        <div class="sidebar-footer">
+            <small class="text-muted">v1.0.0 · TCP:9001</small>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <div class="container-fluid py-4 px-4">
+            @Body
+        </div>
+    </main>
+</div>

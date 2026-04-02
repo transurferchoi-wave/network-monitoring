@@ -1,0 +1,29 @@
+{
+  "Files": [
+    {
+      "Id": "/Users/seokhun/development/network_monitoring/NetworkMonitor/wwwroot/css/app.css",
+      "PackagePath": "staticwebassets/css/app.css"
+    },
+    {
+      "Id": "/Users/seokhun/development/network_monitoring/NetworkMonitor/wwwroot/js/charts.js",
+      "PackagePath": "staticwebassets/js/charts.js"
+    },
+    {
+      "Id": "obj/Debug/net8.0/staticwebassets/msbuild.NetworkMonitor.Microsoft.AspNetCore.StaticWebAssets.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssets.props"
+    },
+    {
+      "Id": "obj/Debug/net8.0/staticwebassets/msbuild.build.NetworkMonitor.props",
+      "PackagePath": "build\\NetworkMonitor.props"
+    },
+    {
+      "Id": "obj/Debug/net8.0/staticwebassets/msbuild.buildMultiTargeting.NetworkMonitor.props",
+      "PackagePath": "buildMultiTargeting\\NetworkMonitor.props"
+    },
+    {
+      "Id": "obj/Debug/net8.0/staticwebassets/msbuild.buildTransitive.NetworkMonitor.props",
+      "PackagePath": "buildTransitive\\NetworkMonitor.props"
+    }
+  ],
+  "ElementsToRemove": []
+}

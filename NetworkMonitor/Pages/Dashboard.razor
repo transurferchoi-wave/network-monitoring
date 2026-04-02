@@ -1,0 +1,210 @@
+@page "/"
+@using Microsoft.AspNetCore.SignalR.Client
+@using NetworkMonitor.Models
+@using System.Text.Json
+@implements IAsyncDisposable
+
+<PageTitle>Dashboard — NetworkMonitor</PageTitle>
+
+<div class="page-header mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="status-dot @(IsConnected ? "online" : "offline")"></div>
+        <h1 class="mb-0">Network Monitor</h1>
+        <span class="badge bg-dark ms-auto">Live</span>
+    </div>
+    <p class="text-muted mt-1 mb-0">Real-time TCP device telemetry &amp; packet analysis</p>
+</div>
+
+<!-- Stats Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon">📡</div>
+            <div class="stat-value text-success">
+                @Stats.ActiveDevices <span class="stat-unit">/ @Stats.TotalDevices</span>
+            </div>
+            <div class="stat-label">Active Devices</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon">📦</div>
+            <div class="stat-value text-info">
+                @Stats.PacketsPerSecond <span class="stat-unit">pkt/s</span>
+            </div>
+            <div class="stat-label">Packet Rate</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon">📈</div>
+            <div class="stat-value text-warning">
+                @Stats.DataRateKbps <span class="stat-unit">KB/s</span>
+            </div>
+            <div class="stat-label">Data Rate</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon">⚠️</div>
+            <div class="stat-value @(Stats.ErrorRate > 5 ? "text-danger" : "text-success")">
+                @Stats.ErrorRate <span class="stat-unit">%</span>
+            </div>
+            <div class="stat-label">Error Rate</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>📊 Traffic (KB/s)</span>
+                <small class="text-muted">Last 60 seconds</small>
+            </div>
+            <div class="card-body">
+                <canvas id="trafficChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header">📦 Packet Rate (pkt/s)</div>
+            <div class="card-body">
+                <canvas id="pktRateChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Packets -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>📋 Live Packet Stream</span>
+        <div class="d-flex gap-2">
+            <span class="badge bg-secondary">Total: @Stats.TotalPackets</span>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="TogglePause">
+                @(IsPaused ? "Resume" : "Pause")
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="ClearPackets">Clear</button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive" style="max-height:380px;overflow-y:auto">
+            <table class="table table-dark table-hover table-sm mb-0 packet-table">
+                <thead class="sticky-top">
+                    <tr>
+                        <th style="width:130px">Time</th>
+                        <th style="width:90px">Device</th>
+                        <th style="width:100px">Type</th>
+                        <th style="width:70px">Size</th>
+                        <th style="width:60px">Valid</th>
+                        <th>Payload Preview</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var pkt in DisplayedPackets)
+                    {
+                        <tr class="@(pkt.IsValid ? "" : "table-danger-subtle")">
+                            <td class="text-muted small">@pkt.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</td>
+                            <td><code class="text-info small">@pkt.DeviceId</code></td>
+                            <td><span class="@pkt.TypeBadge small">@pkt.Type</span></td>
+                            <td class="text-muted small">@pkt.SizeBytes B</td>
+                            <td>@(pkt.IsValid ? "OK" : "ERR")</td>
+                            <td class="text-truncate small text-muted" style="max-width:320px">
+                                @GetPayloadPreview(pkt.PayloadJson)
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = null!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
+
+    private HubConnection? _hub;
+    private NetworkStats Stats { get; set; } = new();
+    private List<NetworkPacket> AllPackets { get; set; } = new();
+    private bool IsPaused { get; set; } = false;
+    private bool IsConnected => _hub?.State == HubConnectionState.Connected;
+
+    private IEnumerable<NetworkPacket> DisplayedPackets =>
+        AllPackets.TakeLast(100).Reverse();
+
+    private static string GetPayloadPreview(string? payload)
+    {
+        if (payload == null) return "";
+        return payload.Length > 80 ? payload.Substring(0, 80) + "..." : payload;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hub = new HubConnectionBuilder()
+            .WithUrl(Nav.ToAbsoluteUri("/hubs/network"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hub.On<NetworkPacket>("PacketReceived", async packet =>
+        {
+            if (!IsPaused)
+            {
+                AllPackets.Add(packet);
+                if (AllPackets.Count > 500) AllPackets.RemoveAt(0);
+                await InvokeAsync(StateHasChanged);
+            }
+        });
+
+        _hub.On<NetworkStats>("StatsUpdated", async stats =>
+        {
+            Stats = stats;
+            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(async () => await UpdateChartsAsync(stats));
+        });
+
+        _hub.On<object>("InitialState", async state =>
+        {
+            var json = JsonSerializer.Serialize(state);
+            var doc  = JsonDocument.Parse(json).RootElement;
+            if (doc.TryGetProperty("stats", out var s))
+                Stats = JsonSerializer.Deserialize<NetworkStats>(s.GetRawText()) ?? new();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        await _hub.StartAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("nmCharts.initTraffic", "trafficChart");
+            await JSRuntime.InvokeVoidAsync("nmCharts.initPacketRate", "pktRateChart");
+        }
+    }
+
+    private async Task UpdateChartsAsync(NetworkStats stats)
+    {
+        var label = DateTime.Now.ToString("HH:mm:ss");
+        await JSRuntime.InvokeVoidAsync("nmCharts.addPoint", "trafficChart", label, stats.DataRateKbps);
+        await JSRuntime.InvokeVoidAsync("nmCharts.addPoint", "pktRateChart", label, stats.PacketsPerSecond);
+    }
+
+    private void TogglePause() => IsPaused = !IsPaused;
+
+    private void ClearPackets()
+    {
+        AllPackets.Clear();
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hub is not null)
+            await _hub.DisposeAsync();
+    }
+}

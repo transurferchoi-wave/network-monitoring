@@ -1,0 +1,55 @@
+is_global = true
+build_property.TargetFramework = net8.0
+build_property.TargetPlatformMinVersion = 
+build_property.UsingMicrosoftNETSdkWeb = true
+build_property.ProjectTypeGuids = 
+build_property.InvariantGlobalization = 
+build_property.PlatformNeutralAssembly = 
+build_property.EnforceExtendedAnalyzerRules = 
+build_property._SupportedPlatformList = Linux,macOS,Windows
+build_property.RootNamespace = NetworkMonitor
+build_property.RootNamespace = NetworkMonitor
+build_property.ProjectDir = /Users/seokhun/development/network_monitoring/NetworkMonitor/
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 
+build_property.RazorLangVersion = 8.0
+build_property.SupportLocalizedComponentNames = 
+build_property.GenerateRazorMetadataSourceChecksumAttributes = 
+build_property.MSBuildProjectDirectory = /Users/seokhun/development/network_monitoring/NetworkMonitor
+build_property._RazorSourceGeneratorDebug = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/App.razor]
+build_metadata.AdditionalFiles.TargetPath = QXBwLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Pages/Dashboard.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvRGFzaGJvYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Pages/DeviceManager.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvRGV2aWNlTWFuYWdlci5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Pages/PacketAnalyzer.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvUGFja2V0QW5hbHl6ZXIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Shared/MainLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL01haW5MYXlvdXQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Shared/NavMenu.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL05hdk1lbnUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/_Imports.razor]
+build_metadata.AdditionalFiles.TargetPath = X0ltcG9ydHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Pages/_Host.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvX0hvc3QuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/seokhun/development/network_monitoring/NetworkMonitor/Pages/_Layout.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvX0xheW91dC5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 

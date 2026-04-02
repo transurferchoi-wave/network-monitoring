@@ -1,0 +1,244 @@
+@page "/devices"
+@using Microsoft.AspNetCore.SignalR.Client
+@using NetworkMonitor.Models
+@using System.Text.Json
+@implements IAsyncDisposable
+
+<PageTitle>Devices — NetworkMonitor</PageTitle>
+
+<div class="page-header mb-4">
+    <h1>🖥️ Device Manager</h1>
+    <p class="text-muted">Monitor and control connected TCP devices</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card border-success">
+            <div class="stat-value text-success">@Devices.Count(d => d.Status == DeviceStatus.Online)</div>
+            <div class="stat-label">Online</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card border-warning">
+            <div class="stat-value text-warning">@Devices.Count(d => d.Status == DeviceStatus.Warning)</div>
+            <div class="stat-label">Warning</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card border-secondary">
+            <div class="stat-value text-secondary">@Devices.Count(d => d.Status == DeviceStatus.Offline)</div>
+            <div class="stat-label">Offline</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    @foreach (var device in Devices.OrderBy(d => d.Status == DeviceStatus.Offline))
+    {
+        <div class="col-md-6 col-xl-4">
+            <div class="@GetDeviceCardClass(device)">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <span class="fs-5">@device.TypeIcon</span>
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold">@device.Name</div>
+                        <small class="text-muted">@device.IpAddress : @device.Port</small>
+                    </div>
+                    <span class="@device.StatusBadge">@device.Status</span>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <div class="metric-mini">
+                                <div class="metric-val">@device.TotalPacketsSent.ToString("N0")</div>
+                                <div class="metric-lbl">Packets Sent</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="metric-mini">
+                                <div class="metric-val">@FormatBytes(device.TotalBytesTransferred)</div>
+                                <div class="metric-lbl">Data Transferred</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="metric-mini">
+                                <div class="metric-val">@Math.Round(device.DataRateBytesPerSec / 1024, 1) <small>KB/s</small></div>
+                                <div class="metric-lbl">Data Rate</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="metric-mini">
+                                <div class="metric-val">@device.ErrorCount</div>
+                                <div class="metric-lbl">Errors</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <small class="text-muted">FW: @device.FirmwareVersion</small>
+                        <small class="text-muted">@GetUptimeLabel(device)</small>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button class="btn btn-sm btn-outline-info flex-fill"
+                                @onclick="() => SelectDevice(device.Id)">
+                            @GetSelectLabel(device.Id)
+                        </button>
+                        @if (device.Status == DeviceStatus.Online)
+                        {
+                            <button class="btn btn-sm btn-outline-danger"
+                                    @onclick="() => DisconnectDevice(device.Id)">
+                                Disconnect
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (SelectedDeviceId is not null && DevicePackets.Any())
+{
+    <div class="card mt-4">
+        <div class="card-header d-flex justify-content-between">
+            <span>Packets from <code>@SelectedDeviceId</code></span>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="CloseDetail">Close</button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive" style="max-height:320px;overflow-y:auto">
+                <table class="table table-dark table-sm table-hover mb-0">
+                    <thead class="sticky-top">
+                        <tr>
+                            <th>Time</th>
+                            <th>Type</th>
+                            <th>Size</th>
+                            <th>Seq</th>
+                            <th>Valid</th>
+                            <th>Payload</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var pkt in DevicePackets.AsEnumerable().Reverse())
+                        {
+                            <tr>
+                                <td class="small text-muted">@pkt.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</td>
+                                <td><span class="@pkt.TypeBadge small">@pkt.Type</span></td>
+                                <td class="small">@pkt.SizeBytes B</td>
+                                <td class="small text-muted">#@pkt.SequenceNumber</td>
+                                <td>@(pkt.IsValid ? "OK" : "ERR")</td>
+                                <td class="small text-muted text-truncate" style="max-width:300px">
+                                    @(pkt.PayloadJson != null && pkt.PayloadJson.Length > 80
+                                        ? pkt.PayloadJson.Substring(0, 80) + "..."
+                                        : pkt.PayloadJson)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = null!;
+
+    private HubConnection? _hub;
+    private List<Device> Devices { get; set; } = new();
+    private List<NetworkPacket> DevicePackets { get; set; } = new();
+    private string? SelectedDeviceId { get; set; }
+
+    private string GetDeviceCardClass(Device device)
+    {
+        var classes = "card device-card";
+        if (device.Status == DeviceStatus.Offline) classes += " opacity-60";
+        if (device.Status == DeviceStatus.Warning) classes += " border-warning";
+        if (SelectedDeviceId == device.Id) classes += " border-primary selected-card";
+        return classes;
+    }
+
+    private string GetSelectLabel(string deviceId) =>
+        SelectedDeviceId == deviceId ? "Selected" : "View Packets";
+
+    private string GetUptimeLabel(Device device)
+    {
+        if (device.Status == DeviceStatus.Online)
+            return $"Uptime: {FormatUptime(device.Uptime)}";
+        return $"Last seen: {device.LastSeen.ToLocalTime():HH:mm:ss}";
+    }
+
+    private void CloseDetail() => SelectedDeviceId = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hub = new HubConnectionBuilder()
+            .WithUrl(Nav.ToAbsoluteUri("/hubs/network"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hub.On<Device>("DeviceUpdated", async device =>
+        {
+            var idx = Devices.FindIndex(d => d.Id == device.Id);
+            if (idx >= 0) Devices[idx] = device;
+            else Devices.Add(device);
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hub.On<object>("DevicePackets", async data =>
+        {
+            var json = JsonSerializer.Serialize(data);
+            var doc  = JsonDocument.Parse(json).RootElement;
+            if (doc.TryGetProperty("packets", out var pkts))
+                DevicePackets = JsonSerializer.Deserialize<List<NetworkPacket>>(pkts.GetRawText()) ?? new();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hub.On<object>("InitialState", async state =>
+        {
+            var json = JsonSerializer.Serialize(state);
+            var doc  = JsonDocument.Parse(json).RootElement;
+            if (doc.TryGetProperty("devices", out var devs))
+                Devices = JsonSerializer.Deserialize<List<Device>>(devs.GetRawText()) ?? new();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        await _hub.StartAsync();
+    }
+
+    private async Task SelectDevice(string id)
+    {
+        if (SelectedDeviceId == id)
+        {
+            SelectedDeviceId = null;
+            return;
+        }
+        SelectedDeviceId = id;
+        if (_hub is not null)
+            await _hub.SendAsync("GetDevicePackets", id);
+    }
+
+    private async Task DisconnectDevice(string id)
+    {
+        if (_hub is not null)
+            await _hub.SendAsync("DisconnectDevice", id);
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
+        return $"{bytes / (1024.0 * 1024):F2} MB";
+    }
+
+    private static string FormatUptime(TimeSpan t)
+    {
+        if (t.TotalHours >= 1) return $"{(int)t.TotalHours}h {t.Minutes}m";
+        return $"{t.Minutes}m {t.Seconds}s";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hub is not null)
+            await _hub.DisposeAsync();
+    }
+}
